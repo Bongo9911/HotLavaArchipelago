@@ -433,7 +433,7 @@ namespace HotLavaArchipelagoPlugin.GameData
                 new StarInfo(610, "2567589f5e43ea64b90b794dc26ad549", "Complete the course", StarType.CourseComplete),
                 new StarInfo(611, "f06fe218b38d7a74bb24f0519376abfa", "Complete in under 03:00", StarType.MinTime),
                 new StarInfo(612, "d45f9fffe87307a45b29d8e206340869", "Complete in under 00:45", StarType.MinTime),
-                new StarInfo(613, "85a44c29137af204082bf25a249fb034", "No Deaths", StarType.NoDeaths),
+                new StarInfo(613, "c79625132d7bd6746ba274e8f01739ad", "No Deaths", StarType.NoDeaths),
                 new StarInfo(614, "a9fe5a26ad9c854488e1af94f556a140", "Grab the golden pin", StarType.GoldenPin),
                 new StarInfo(615, "b469c7dc9ab662e4a9e49c9bfb0af06e", "Find the hidden G.A.T. comic", StarType.Comic),
                 new StarInfo(616, "bdeea14bf70a23d4399cabe73c3b0f63", "Buddy Mode", StarType.Buddy),

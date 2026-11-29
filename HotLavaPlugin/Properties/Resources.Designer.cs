@@ -193,6 +193,16 @@ namespace HotLavaArchipelagoPlugin.Properties {
         /// <summary>
         ///   Looks up a localized resource of type System.Byte[].
         /// </summary>
+        internal static byte[] Trampolines {
+            get {
+                object obj = ResourceManager.GetObject("Trampolines", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
         internal static byte[] VaultJump {
             get {
                 object obj = ResourceManager.GetObject("VaultJump", resourceCulture);
@@ -206,6 +216,16 @@ namespace HotLavaArchipelagoPlugin.Properties {
         internal static byte[] WallJump {
             get {
                 object obj = ResourceManager.GetObject("WallJump", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        internal static byte[] WindTunnels {
+            get {
+                object obj = ResourceManager.GetObject("WindTunnels", resourceCulture);
                 return ((byte[])(obj));
             }
         }

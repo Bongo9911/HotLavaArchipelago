@@ -8,12 +8,16 @@ namespace HotLavaArchipelagoPlugin.Archipelago.Models.Items.Progression
         /// <summary>
         /// The internal name for the world
         /// </summary>
-        public string InternalName { get; set; }
+        public string InternalName { get { return WorldInfo.InternalName; } }
+        /// <summary>
+        /// Information about the world
+        /// </summary>
+        public WorldInfo WorldInfo { get; set; }
 
         public WorldUnlockItem(long id, WorldInfo world)
             : base(id, world.UnlockableId, "World Unlock - " + world.Name)
         {
-            InternalName = world.InternalName;
+            WorldInfo = world;
         }
 
         public override RewardVisualization? GetRewardVisualization(GiftDropVisualization giftDropVisualization)

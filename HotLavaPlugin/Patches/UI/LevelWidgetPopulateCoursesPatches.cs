@@ -1,6 +1,5 @@
 ﻿using HarmonyLib;
 using HotLavaArchipelagoPlugin.Archipelago;
-using HotLavaArchipelagoPlugin.Archipelago.Models.Options;
 using HotLavaArchipelagoPlugin.Extensions;
 using HotLavaArchipelagoPlugin.GameData;
 using HotLavaArchipelagoPlugin.Models.Game;
@@ -37,8 +36,8 @@ namespace HotLavaArchipelagoPlugin.Patches.UI
 
                 if (worldInfo != null && !Multiworld.HasReceivedItem(worldInfo.ItemId))
                 {
-                    WorldSelect startWorld = Multiworld.Instance.SlotData.StartWorld;
-                    WorldInfo? startWorldInfo = Worlds.AllWorlds.FirstOrDefault(w => w.WorldOptionId == startWorld);
+                    string startWorld = Multiworld.Instance.SlotData.StartWorld;
+                    WorldInfo? startWorldInfo = Worlds.AllWorlds.FirstOrDefault(w => w.Name == startWorld);
 
                     if (startWorldInfo == null) return true;
 

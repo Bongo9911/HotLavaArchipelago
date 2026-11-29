@@ -16,6 +16,7 @@ using HotLavaArchipelagoPlugin.Helpers;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -270,7 +271,7 @@ namespace HotLavaArchipelagoPlugin.Archipelago
             }
         }
 
-        private void OnLocationsChecked(System.Collections.ObjectModel.ReadOnlyCollection<long> newCheckedLocations)
+        private void OnLocationsChecked(ReadOnlyCollection<long> newCheckedLocations)
         {
             foreach (long locationId in newCheckedLocations)
             {
@@ -401,7 +402,7 @@ namespace HotLavaArchipelagoPlugin.Archipelago
 
         private bool StarLocationCountsForGoal(StarLocation location)
         {
-            if (location.Course.World.WorldOptionId != SlotData.LastWorld) return false;
+            if (location.Course.World.Name != SlotData.GoalWorld) return false;
 
             //Filter out disabled location checks
             if (!ArchipelagoSession.Locations.AllLocations.Contains(location.LocationID)) return false;
@@ -480,6 +481,11 @@ namespace HotLavaArchipelagoPlugin.Archipelago
         public static bool HasCheckedLocation(Location location)
         {
             return Instance.ArchipelagoSession.Locations.AllLocationsChecked.Contains(location.LocationID);
+        }
+
+        public static SlotData GetSlotData()
+        {
+            return Instance.SlotData;
         }
     }
 }

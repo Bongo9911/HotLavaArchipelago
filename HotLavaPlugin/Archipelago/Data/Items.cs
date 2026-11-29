@@ -27,6 +27,8 @@ namespace HotLavaArchipelagoPlugin.Archipelago.Data
         public static AbilityItem WallJump { get; } = new AbilityItem(23, "Wall Jump", Resources.WallJump);
         public static AbilityItem Swing { get; } = new AbilityItem(24, "Swing", Resources.Swing);
         public static AbilityItem Climb { get; } = new AbilityItem(25, "Climb", Resources.Climb);
+        public static AbilityItem WindTunnels { get; } = new AbilityItem(26, "Wind Tunnels", Resources.WindTunnels);
+        public static AbilityItem Trampolines { get; } = new AbilityItem(27, "Trampolines", Resources.Trampolines);
 
         public static AbilityItem Pogo { get; } = new AbilityItem(30, "Pogo", Resources.Pogo);
         public static AbilityItem TinyToy { get; } = new AbilityItem(31, "Tiny Toy", Resources.TinyToy);
