@@ -29,23 +29,47 @@
         <PackageReference Include="UnityEngine.Modules" Version="2022.3.14" IncludeAssets="compile" />
     </ItemGroup>
 
+    <!--
+        Game assemblies are referenced straight from your Hot Lava install.
+        To use a different install, override GamePath (or GameManagedPath) in either:
+          - HotLavaArchipelagoPlugin.csproj.user next to this file (per-user, not committed), e.g.
+              <Project><PropertyGroup><GamePath>D:\Games\Hot Lava</GamePath></PropertyGroup></Project>
+          - the command line: dotnet build -p:GamePath="D:\Games\Hot Lava"
+          - a GamePath environment variable
+    -->
+    <PropertyGroup>
+        <GamePath Condition="'$(GamePath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Hot Lava</GamePath>
+        <GameManagedPath Condition="'$(GameManagedPath)' == '' And Exists('$(GamePath)\archive\build\hotlava_Data\Managed')">$(GamePath)\archive\build\hotlava_Data\Managed</GameManagedPath>
+        <GameManagedPath Condition="'$(GameManagedPath)' == ''">$(GamePath)\hotlava_Data\Managed</GameManagedPath>
+    </PropertyGroup>
+
+    <!-- Private=false: these ship with the game, so don't copy them into the build output -->
     <ItemGroup>
         <Reference Include="HotLavaUtils">
-            <HintPath>lib\HotLavaUtils.dll</HintPath>
+            <HintPath>$(GameManagedPath)\HotLavaUtils.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="HotLavaAssembly">
-            <HintPath>lib\Assembly-CSharp.dll</HintPath>
+            <HintPath>$(GameManagedPath)\Assembly-CSharp.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="FMODUnity">
-            <HintPath>lib\FMODUnity.dll</HintPath>
+            <HintPath>$(GameManagedPath)\FMODUnity.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="UnityEngine">
-            <HintPath>lib\UnityEngine.dll</HintPath>
+            <HintPath>$(GameManagedPath)\UnityEngine.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="UnityEngine.UI">
-            <HintPath>lib\UnityEngine.UI.dll</HintPath>
+            <HintPath>$(GameManagedPath)\UnityEngine.UI.dll</HintPath>
+            <Private>false</Private>
         </Reference>
     </ItemGroup>
+
+    <Target Name="CheckGameManagedPath" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="!Exists('$(GameManagedPath)\Assembly-CSharp.dll')" Text="Could not find the Hot Lava game assemblies in '$(GameManagedPath)'. Set GamePath to your Hot Lava install folder (see the comment in HotLavaArchipelagoPlugin.csproj)." />
+    </Target>
 
     <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
@@ -57,6 +81,61 @@
             <AutoGen>True</AutoGen>
             <DependentUpon>Resources.resx</DependentUpon>
         </Compile>
+    </ItemGroup>
+
+    <PropertyGroup>
+        <PublishFolder>$(MSBuildProjectDirectory)\bin\Publish\</PublishFolder>
+
+        <!-- Thunderstore packaging: metadata (manifest.json, README.md, icon.png, optional CHANGELOG.md) lives in
+             ThunderstoreSourceDir. The zip is built on Release builds; pass -p:CreateThunderstorePackage=true|false to override. -->
+        <ThunderstoreSourceDir>$(MSBuildProjectDirectory)\..\Package\</ThunderstoreSourceDir>
+        <ThunderstoreOutputDir>$(MSBuildProjectDirectory)\bin\Thunderstore\</ThunderstoreOutputDir>
+        <ThunderstoreStagingDir>$(MSBuildProjectDirectory)\obj\Thunderstore\</ThunderstoreStagingDir>
+        <CreateThunderstorePackage Condition="'$(CreateThunderstorePackage)' == '' And '$(Configuration)' == 'Release'">true</CreateThunderstorePackage>
+    </PropertyGroup>
+
+    <!-- Copies only the files needed in BepInEx/plugins to bin/Publish. Game, Unity and BepInEx
+         assemblies (and the System.* facades) are already provided at runtime, so they are left out. -->
+    <Target Name="CopyToPublishFolder" AfterTargets="Build">
+        <ItemGroup>
+            <PluginFiles Include="$(OutDir)$(AssemblyName).dll" />
+            <PluginFiles Include="$(OutDir)Archipelago.MultiClient.Net.dll" />
+            <StalePublishFiles Include="$(PublishFolder)*" />
+        </ItemGroup>
+        <Delete Files="@(StalePublishFiles)" />
+        <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(PublishFolder)" />
+        <Message Importance="high" Text="Copied plugin files to $(PublishFolder)" />
+    </Target>
+
+    <!-- Builds a Thunderstore-ready zip from bin/Publish plus the package metadata. The manifest's
+         version_number is stamped from <Version> above, so the version only needs changing in one place. -->
+    <Target Name="CreateThunderstorePackage" AfterTargets="CopyToPublishFolder" Condition="'$(CreateThunderstorePackage)' == 'true'">
+        <Error Condition="!Exists('$(ThunderstoreSourceDir)%(ThunderstoreRequiredFile.Identity)')" Text="Thunderstore package is missing $(ThunderstoreSourceDir)%(ThunderstoreRequiredFile.Identity)" />
+
+        <PropertyGroup>
+            <_TsManifest>$([System.IO.File]::ReadAllText('$(ThunderstoreSourceDir)manifest.json'))</_TsManifest>
+            <_TsManifest>$([System.Text.RegularExpressions.Regex]::Replace($(_TsManifest), '"version_number"\s*:\s*"[^"]*"', '"version_number": "$(Version)"'))</_TsManifest>
+            <_TsName>$([System.Text.RegularExpressions.Regex]::Replace($(_TsManifest), '(?s)^.*?"name"\s*:\s*"([^"]*)".*$', '$1'))</_TsName>
+            <_TsZip>$(ThunderstoreOutputDir)$(_TsName)-$(Version).zip</_TsZip>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <_TsFiles Include="$(PublishFolder)*" />
+            <_TsFiles Include="$(ThunderstoreSourceDir)icon.png;$(ThunderstoreSourceDir)README.md" />
+            <_TsFiles Include="$(ThunderstoreSourceDir)CHANGELOG.md" Condition="Exists('$(ThunderstoreSourceDir)CHANGELOG.md')" />
+        </ItemGroup>
+
+        <RemoveDir Directories="$(ThunderstoreStagingDir)" />
+        <Copy SourceFiles="@(_TsFiles)" DestinationFolder="$(ThunderstoreStagingDir)" />
+        <WriteLinesToFile File="$(ThunderstoreStagingDir)manifest.json" Lines="$([MSBuild]::Escape($(_TsManifest)))" Overwrite="true" WriteOnlyWhenDifferent="false" />
+
+        <MakeDir Directories="$(ThunderstoreOutputDir)" />
+        <ZipDirectory SourceDirectory="$(ThunderstoreStagingDir)" DestinationFile="$(_TsZip)" Overwrite="true" />
+        <Message Importance="high" Text="Created Thunderstore package $(_TsZip)" />
+    </Target>
+
+    <ItemGroup>
+        <ThunderstoreRequiredFile Include="manifest.json;README.md;icon.png" />
     </ItemGroup>
 
     <ItemGroup>

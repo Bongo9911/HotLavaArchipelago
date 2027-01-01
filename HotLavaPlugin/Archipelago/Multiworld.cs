@@ -13,6 +13,7 @@ using HotLavaArchipelagoPlugin.Archipelago.Models.Options;
 using HotLavaArchipelagoPlugin.Enums;
 using HotLavaArchipelagoPlugin.Extensions;
 using HotLavaArchipelagoPlugin.Helpers;
+using HotLavaArchipelagoPlugin.UI;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -44,7 +45,9 @@ namespace HotLavaArchipelagoPlugin.Archipelago
         {
             get
             {
-                return _instance != null;
+                // Read once: the socket thread may clear _instance at any time
+                Multiworld? instance = _instance;
+                return instance != null && instance.ArchipelagoSession.Socket.Connected;
             }
         }
 
@@ -59,7 +62,6 @@ namespace HotLavaArchipelagoPlugin.Archipelago
         private Queue<ScoutedItemInfo> QueuedAwardItems = new Queue<ScoutedItemInfo>();
 
         private int _deathCount = 0;
-        private int _deathsToSendDeathLink = 5;
 
         public Multiworld(ArchipelagoSession archipelagoSession)
         {
@@ -108,29 +110,67 @@ namespace HotLavaArchipelagoPlugin.Archipelago
                 password = split.Length > 3 ? split[3] : null;
             }
 
-            await ConnectDirect(host, port, playerName, password);
+            string? error = await ConnectDirect(host, port, playerName, password);
+
+            UIHelper.ShowPopup(error ?? "Successfully connected to Archipelago");
         }
 
         /// <summary>
         /// Connects to Archipelago using explicit connection details, bypassing chat-command parsing.
         /// Used by the in-game Mods menu.
         /// </summary>
-        public static async Task ConnectDirect(string host, int port, string playerName, string? password)
+        /// <returns>null on success, otherwise a message describing why the connection failed</returns>
+        public static async Task<string?> ConnectDirect(string host, int port, string playerName, string? password)
         {
+            // Drop any existing session so its socket and event handlers don't linger
+            await Disconnect();
+
+            Multiworld? multiworld = null;
             try
             {
                 ArchipelagoSession archipelagoSession = ArchipelagoSessionFactory.CreateSession(host, port);
 
-                Multiworld multiworld = new Multiworld(archipelagoSession);
+                multiworld = new Multiworld(archipelagoSession);
 
-                await multiworld.ConnectAsync(playerName, password);
+                string? error = await multiworld.ConnectAsync(playerName, password);
 
-                _instance = multiworld;
+                if (error == null)
+                {
+                    _instance = multiworld;
+
+                    ThreadingHelper.Instance.StartSyncInvoke(() =>
+                    {
+                        try
+                        {
+                            ModifierHelper.EquipArchipelagoModifier();
+                        }
+                        catch (Exception ex)
+                        {
+                            Plugin.Logger.LogError("Failed to equip the Archipelago modifier: " + ex.ToString());
+                        }
+                    });
+                }
+
+                return error;
             }
             catch (Exception ex)
             {
-                UIHelper.ShowPopup("Failed to connect to Archipelago due to an unknown error");
                 Plugin.Logger.LogError("Error connecting to Archipelago: " + ex.ToString());
+
+                // The socket may have opened before the failure; don't leave it running in the background
+                if (multiworld != null && multiworld.ArchipelagoSession.Socket.Connected)
+                {
+                    try
+                    {
+                        await multiworld.ArchipelagoSession.Socket.DisconnectAsync();
+                    }
+                    catch (Exception disconnectEx)
+                    {
+                        Plugin.Logger.LogError("Error closing failed Archipelago connection: " + disconnectEx.ToString());
+                    }
+                }
+
+                return "Failed to connect to Archipelago due to an unknown error";
             }
         }
 
@@ -158,13 +198,15 @@ namespace HotLavaArchipelagoPlugin.Archipelago
             }
         }
 
-        private async Task ConnectAsync(string playerName, string? password)
+        /// <returns>null on success, otherwise a message describing why the login failed</returns>
+        private async Task<string?> ConnectAsync(string playerName, string? password)
         {
             PlayerName = playerName;
 
             ArchipelagoSession.MessageLog.OnMessageReceived += OnMessageReceived;
             ArchipelagoSession.Items.ItemReceived += OnItemReceived;
             ArchipelagoSession.Locations.CheckedLocationsUpdated += OnLocationsChecked;
+            ArchipelagoSession.Socket.SocketClosed += OnSocketClosed;
 
             await ArchipelagoSession.ConnectAsync();
 
@@ -204,16 +246,25 @@ namespace HotLavaArchipelagoPlugin.Archipelago
                     errors = "\r\n" + "An unknown error";
                 }
 
-                UIHelper.ShowPopup("Failed to login to Archipelago due to:" + errors);
                 await ArchipelagoSession.Socket.DisconnectAsync();
+                return "Failed to login to Archipelago due to:" + errors;
             }
-            else
-            {
-                await InitializeAsync();
 
-                Plugin.Logger.LogInfo("Successfully logged in to Archipelago");
-                Plugin.Logger.LogInfo("Archipelago Seed: " + ArchipelagoSession.RoomState.Seed);
-                UIHelper.ShowPopup("Successfully connected to Archipelago");
+            await InitializeAsync();
+
+            Plugin.Logger.LogInfo("Successfully logged in to Archipelago");
+            Plugin.Logger.LogInfo("Archipelago Seed: " + ArchipelagoSession.RoomState.Seed);
+            return null;
+        }
+
+        private void OnSocketClosed(string reason)
+        {
+            Plugin.Logger.LogInfo("Archipelago connection closed: " + reason);
+
+            // Only clear the active instance if it is this one (an older session closing shouldn't clear a newer one)
+            if (_instance == this)
+            {
+                _instance = null;
             }
         }
 
@@ -317,14 +368,14 @@ namespace HotLavaArchipelagoPlugin.Archipelago
 
             if (receivedItem.Player.Slot == ArchipelagoSession.Players.ActivePlayer.Slot)
             {
-                message += Color.Yellow.ToHexColorCode();
+                message += Color.Magenta.ToHexColorCode();
             }
             else
             {
-                message += Color.Magenta.ToHexColorCode();
+                message += Color.Yellow.ToHexColorCode();
             }
 
-            message += ">" + receivedItem.Player.Name + "</color> (<color=" + Color.White.ToHexColorCode() + ">" + receivedItem.LocationDisplayName + "</color>)";
+            message += ">" + receivedItem.Player.Name + "</color> (<color=" + Color.Green.ToHexColorCode() + ">" + receivedItem.LocationDisplayName + "</color>)";
 
             UIHelper.SendNotificationMessage(message);
 
@@ -420,7 +471,19 @@ namespace HotLavaArchipelagoPlugin.Archipelago
 
             _deathCount++;
 
-            if (_deathCount >= _deathsToSendDeathLink)
+            if (SlotData.DeathLinkAmnesty > 1)
+            {
+                try
+                {
+                    DeathCounterPanel.Show(_deathCount, SlotData.DeathLinkAmnesty);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Logger.LogError("Failed to show death counter: " + ex.ToString());
+                }
+            }
+
+            if (_deathCount >= SlotData.DeathLinkAmnesty)
             {
                 DeathLinkService.SendDeathLink(new DeathLink(PlayerName, deathReason));
                 _deathCount = 0;

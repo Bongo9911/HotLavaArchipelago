@@ -111,11 +111,16 @@ namespace HotLavaArchipelagoPlugin.UI
 
             Task.Run(async () =>
             {
-                await Multiworld.ConnectDirect(host, port, playerName, string.IsNullOrEmpty(password) ? null : password);
+                string? error = await Multiworld.ConnectDirect(host, port, playerName, string.IsNullOrEmpty(password) ? null : password);
                 ThreadingHelper.Instance.StartSyncInvoke(() =>
                 {
                     _isBusy = false;
                     UpdateStatus();
+
+                    if (error != null)
+                    {
+                        StatusText.text = error;
+                    }
                 });
             });
         }

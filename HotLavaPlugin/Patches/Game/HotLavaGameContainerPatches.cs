@@ -4,7 +4,9 @@ using HotLavaArchipelagoPlugin.Archipelago.Data;
 using Klei.HotLava;
 using Klei.HotLava.Character;
 using Klei.HotLava.Character.Modifiers;
+using Klei.HotLava.Enums;
 using Klei.HotLava.Game;
+using HotLavaArchipelagoPlugin.Patches.Character;
 
 namespace HotLavaArchipelagoPlugin.Patches.Game
 {
@@ -15,11 +17,19 @@ namespace HotLavaArchipelagoPlugin.Patches.Game
         [HarmonyPrefix]
         public static void OnKilled_Postfix(PlayerController __instance, OnKilledInfo on_killed_info)
         {
-            Plugin.Logger.LogInfo("Player died because: " + on_killed_info.m_Reason);
+            eDeathReason reason = on_killed_info.m_Reason;
+
+            // Repeat deaths within 16 seconds arrive as Cooldown (no death animation); recover the real cause
+            if (reason == eDeathReason.Cooldown && on_killed_info.m_Player.IsMine)
+            {
+                reason = PlayerControllerPatches.LastBroadcastDeathReason;
+            }
+
+            Plugin.Logger.LogInfo("Player died because: " + on_killed_info.m_Reason + (reason != on_killed_info.m_Reason ? " (originally " + reason + ")" : ""));
 
             if (Multiworld.Connected)
             {
-                string deathReason = STRINGS.UI.INGAME.DEATH_REASON.GetReason(on_killed_info.m_Reason);
+                string deathReason = STRINGS.UI.INGAME.DEATH_REASON.GetReason(reason);
                 if (on_killed_info.m_Player.IsMine && deathReason.Contains("%playera"))
                 {
                     deathReason = deathReason.Replace("%playera", Multiworld.Instance.PlayerName).Trim();

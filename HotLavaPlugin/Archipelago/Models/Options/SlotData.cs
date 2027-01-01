@@ -14,5 +14,10 @@ namespace HotLavaArchipelagoPlugin.Archipelago.Models.Options
         public string GoalWorld { get; set; } = Worlds.MasterClass.Name;
         [JsonProperty("death_link")]
         public DeathLinkOption DeathLink { get; set; } = 0;
+        /// <summary>
+        /// Number of deaths it takes to send a DeathLink
+        /// </summary>
+        [JsonProperty("death_link_amnesty")]
+        public int DeathLinkAmnesty { get; set; } = 5;
     }
 }
